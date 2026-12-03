@@ -3,6 +3,8 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"buct-course-local/worker/internal/course"
@@ -19,15 +21,57 @@ func (c *companion) openSchoolPage(address *url.URL) {
 		}
 		return
 	}
-	if address.Host == "course.buct.edu.cn" {
-		c.launchSchoolBrowser(address.String(), func() { c.connectBrowserSession(nil) })
-	} else {
+	switch address.Host {
+	case "course.buct.edu.cn":
+		c.reuseSchoolCredentials("session", func(bool) {
+			c.launchSchoolBrowser(address.String(), func() { c.connectBrowserSession(nil) })
+		})
+	case "i.buct.edu.cn", "portal.buct.edu.cn", "sidportal.buct.edu.cn":
+		c.reuseSchoolCredentials("login", func(bool) { c.launchSchoolBrowser(address.String(), nil) })
+	default:
 		c.launchSchoolBrowser(address.String(), nil)
 	}
 }
 
 func (c *companion) loginInBrowser(then func()) {
-	c.launchSchoolBrowser(courseWebLogin, func() { c.connectBrowserSession(then) })
+	c.reuseSchoolCredentials("session", func(authenticated bool) {
+		if authenticated && then != nil {
+			c.updateAccount()
+			then()
+			return
+		}
+		c.launchSchoolBrowser(courseWebLogin, func() { c.connectBrowserSession(then) })
+	})
+}
+
+func (c *companion) reuseSchoolCredentials(mode string, done func(bool)) {
+	if c.busy {
+		c.setStatus("请等待同步完成。")
+		return
+	}
+	attempt := func() {
+		userAgent, _, _ := readSchoolBrowserSession()
+		c.run(course.Request{Mode: mode, UserAgent: userAgent}, c.account, "正在复用已保存的学校凭证…", func(result course.Result) {
+			verified := safeError(result) == ""
+			if verified {
+				c.setStatus("")
+			} else {
+				c.setStatus("自动登录未完成，请在学校页面继续认证。")
+			}
+			done(verified)
+		})
+	}
+	if c.account.StudentID != "" || mode == "session" && len(c.cookies) > 0 {
+		attempt()
+		return
+	}
+	if len(c.cookies) == 0 {
+		if saved, err := c.store.Vault(); err == nil && len(saved) > 0 {
+			c.unlockAccount(attempt, func() { done(false) })
+			return
+		}
+	}
+	done(false)
 }
 
 func (c *companion) launchSchoolBrowser(address string, returned func()) {
@@ -35,11 +79,48 @@ func (c *companion) launchSchoolBrowser(address string, returned func()) {
 		c.setStatus("请等待同步完成。")
 		return
 	}
-	if err := openSchoolBrowser(address, c.cookies); err != nil {
+	cookies := slices.Concat(c.cookies, c.identityCookies)
+	if err := openSchoolBrowser(address, cookies); err != nil {
 		c.setStatus("无法打开内置浏览器，请检查 Android System WebView 是否可用。")
 		return
 	}
 	c.browserReturn = returned
+}
+
+func formatSchoolBrowserCookies(cookies []course.Cookie, now time.Time) string {
+	var headers strings.Builder
+	for _, cookie := range cookies {
+		if cookie.Expires > 0 && cookie.Expires <= now.Unix() {
+			continue
+		}
+		issuer := strings.TrimPrefix(cookie.Domain, ".")
+		switch issuer {
+		case "buct.edu.cn":
+			issuer = "course.buct.edu.cn"
+		case "course.buct.edu.cn", "portal.buct.edu.cn", "sidportal.buct.edu.cn":
+		default:
+			continue
+		}
+		item := http.Cookie{Name: cookie.Name, Value: cookie.Value, Path: cookie.Path, Secure: cookie.Secure, HttpOnly: cookie.HTTPOnly}
+		if strings.HasPrefix(cookie.Domain, ".") || cookie.Domain == "buct.edu.cn" {
+			item.Domain = strings.TrimPrefix(cookie.Domain, ".")
+		}
+		if cookie.Expires > 0 {
+			item.Expires = time.Unix(cookie.Expires, 0)
+		}
+		switch cookie.SameSite {
+		case "Lax":
+			item.SameSite = http.SameSiteLaxMode
+		case "Strict":
+			item.SameSite = http.SameSiteStrictMode
+		case "None":
+			item.SameSite = http.SameSiteNoneMode
+		}
+		if item.Valid() == nil {
+			headers.WriteString("https://" + issuer + "/\t" + item.String() + "\n")
+		}
+	}
+	return headers.String()
 }
 
 func (c *companion) connectBrowserSession(then func()) {

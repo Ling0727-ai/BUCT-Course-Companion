@@ -29,6 +29,7 @@ type companion struct {
 	dashboardMinute                     int64
 	account                             portable.Account
 	cookies                             []course.Cookie
+	identityCookies                     []course.Cookie
 	browserUserAgent                    string
 	browserReturn                       func()
 	busy                                bool
@@ -205,7 +206,9 @@ func (c *companion) run(request course.Request, account portable.Account, messag
 	fromBrowser := request.Cookies != nil
 	if !fromBrowser && request.Mode != "login" {
 		request.Cookies = append([]course.Cookie(nil), c.cookies...)
-		request.UserAgent = c.browserUserAgent
+		if request.UserAgent == "" {
+			request.UserAgent = c.browserUserAgent
+		}
 	}
 	go func() {
 		result := course.Run(request)
@@ -227,7 +230,8 @@ func (c *companion) run(request course.Request, account portable.Account, messag
 			}
 			if result.NewSession {
 				c.cookies = nil
-				c.browserUserAgent = ""
+				c.identityCookies = nil
+				c.browserUserAgent = request.UserAgent
 			}
 			if fromBrowser {
 				c.cookies = request.Cookies
@@ -235,11 +239,15 @@ func (c *companion) run(request course.Request, account portable.Account, messag
 			}
 			if result.NeedsLogin {
 				c.cookies = nil
+				c.identityCookies = nil
 				c.browserUserAgent = ""
 				c.updateAccount()
 				c.nextSessionCheck = time.Now().Add(25 * time.Minute)
 			} else {
 				c.cookies = mergeCookies(c.cookies, result.Cookies)
+				if hasSchoolBrowser && len(result.IdentityCookies) > 0 {
+					c.identityCookies = mergeCookies(c.identityCookies, result.IdentityCookies)
+				}
 			}
 			if result.SessionCheckAt > 0 {
 				c.nextSessionCheck = time.Unix(result.SessionCheckAt, 0)
@@ -288,6 +296,10 @@ func (c *companion) openSchool(raw string) {
 }
 
 func (c *companion) showForm(title string, items []*widget.FormItem, onSave func()) {
+	c.showFormWithAlternative(title, items, onSave, nil)
+}
+
+func (c *companion) showFormWithAlternative(title string, items []*widget.FormItem, onSave, useBrowser func()) {
 	width, height := float32(430), float32(400)
 	if c.mobile {
 		size := c.win.Canvas().Size()
@@ -296,9 +308,15 @@ func (c *companion) showForm(title string, items []*widget.FormItem, onSave func
 	}
 	fields := container.NewVScroll(widget.NewForm(items...))
 	fields.SetMinSize(fyne.NewSize(width-30, min(height, float32(55*len(items)))))
-	dialog.ShowCustomConfirm(title, "保存", "取消", fields, func(ok bool) {
+	confirm, dismiss := "保存", "取消"
+	if useBrowser != nil {
+		confirm, dismiss = "解锁", "在网页登录"
+	}
+	dialog.ShowCustomConfirm(title, confirm, dismiss, fields, func(ok bool) {
 		if ok {
 			onSave()
+		} else if useBrowser != nil {
+			useBrowser()
 		}
 	}, c.win)
 }

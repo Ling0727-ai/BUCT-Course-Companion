@@ -28,7 +28,7 @@ func (c *companion) buildAccount() fyne.CanvasObject {
 	connectLabel := "连接学校账号"
 	if hasSchoolBrowser {
 		accountButtons = append(accountButtons, widget.NewButton("在内置浏览器登录", func() { c.loginInBrowser(c.syncTasks) }))
-		connectLabel = "使用学号和密码自动登录"
+		connectLabel = "设置自动登录凭证"
 	}
 	accountButtons = append(accountButtons, widget.NewButton(connectLabel, func() { c.login(nil) }),
 		widget.NewButton("解锁已保存凭证", func() { c.unlock(nil) }),
@@ -113,6 +113,7 @@ func (c *companion) login(then func()) {
 			}
 			if err := c.store.SaveAccount(account.StudentID, sealed); err != nil {
 				c.cookies = nil
+				c.identityCookies = nil
 				c.setStatus("无法保存凭证设置。")
 				return
 			}
@@ -132,13 +133,17 @@ func (c *companion) login(then func()) {
 }
 
 func (c *companion) unlock(then func()) {
+	c.unlockAccount(then, nil)
+}
+
+func (c *companion) unlockAccount(then, useBrowser func()) {
 	data, err := c.store.Vault()
 	if err != nil || len(data) == 0 {
 		showError(c.win, "没有可解锁的凭证。")
 		return
 	}
 	entry := widget.NewPasswordEntry()
-	c.showForm("解锁凭证", []*widget.FormItem{widget.NewFormItem("凭证保护密码", entry)}, func() {
+	c.showFormWithAlternative("解锁凭证", []*widget.FormItem{widget.NewFormItem("凭证保护密码", entry)}, func() {
 		account, err := portable.OpenAccount(data, entry.Text)
 		entry.SetText("")
 		if err != nil {
@@ -147,6 +152,8 @@ func (c *companion) unlock(then func()) {
 		}
 		c.account = account
 		c.cookies = nil
+		c.identityCookies = nil
+		c.browserUserAgent = ""
 		c.updateAccount()
 		c.setStatus("凭证已解锁。")
 		if then != nil {
@@ -154,7 +161,7 @@ func (c *companion) unlock(then func()) {
 		} else {
 			c.syncTasks()
 		}
-	})
+	}, useBrowser)
 }
 
 func (c *companion) signOut() {
@@ -172,6 +179,7 @@ func (c *companion) signOut() {
 		}
 		c.account = portable.Account{}
 		c.cookies = nil
+		c.identityCookies = nil
 		c.browserUserAgent = ""
 		clearSchoolBrowserSession()
 		c.updateAccount()

@@ -81,7 +81,6 @@ import "C"
 
 import (
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 	"unsafe"
@@ -93,27 +92,7 @@ import (
 const hasSchoolBrowser = true
 
 func openSchoolBrowser(address string, cookies []course.Cookie) error {
-	var session strings.Builder
-	for _, cookie := range cookies {
-		if cookie.Expires > 0 && cookie.Expires <= time.Now().Unix() {
-			continue
-		}
-		item := http.Cookie{Name: cookie.Name, Value: cookie.Value, Path: cookie.Path, Secure: cookie.Secure, HttpOnly: cookie.HTTPOnly}
-		switch cookie.Domain {
-		case ".buct.edu.cn", "buct.edu.cn":
-			item.Domain = "buct.edu.cn"
-		case "course.buct.edu.cn", ".course.buct.edu.cn":
-		default:
-			continue
-		}
-		if cookie.Expires > 0 {
-			item.Expires = time.Unix(cookie.Expires, 0)
-		}
-		if value := item.String(); value != "" {
-			session.WriteString(value + "\n")
-		}
-	}
-	url, values := C.CString(address), C.CString(session.String())
+	url, values := C.CString(address), C.CString(formatSchoolBrowserCookies(cookies, time.Now()))
 	defer C.free(unsafe.Pointer(url))
 	defer C.free(unsafe.Pointer(values))
 	return driver.RunNative(func(raw any) error {

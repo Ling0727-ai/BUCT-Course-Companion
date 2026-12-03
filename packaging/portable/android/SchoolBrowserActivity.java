@@ -100,9 +100,10 @@ public final class SchoolBrowserActivity extends Activity {
         jar.setAcceptCookie(true);
         String cookies = getIntent().getStringExtra("cookies");
         if (cookies != null) {
-            for (String cookie : cookies.split("\n")) {
-                if (!cookie.isEmpty()) {
-                    jar.setCookie(COURSE_ROOT, cookie);
+            for (String line : cookies.split("\n")) {
+                int separator = line.indexOf('\t');
+                if (separator > 0) {
+                    jar.setCookie(line.substring(0, separator), line.substring(separator + 1));
                 }
             }
             if (!cookies.isEmpty()) {
