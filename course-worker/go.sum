@@ -10,6 +10,8 @@ github.com/Ling0727-ai/go-buct-course v1.1.0 h1:/02yR0eOq+v/zK9lprsLPzS7TslnKFH2
 github.com/Ling0727-ai/go-buct-course v1.1.0/go.mod h1:HWhb0O5l3QhUrpuqG8f+9Ba3nAx7R20LTcjahaG5Si0=
 github.com/PuerkitoBio/goquery v1.11.0 h1:jZ7pwMQXIITcUXNH83LLk+txlaEy6NVOfTuP43xxfqw=
 github.com/PuerkitoBio/goquery v1.11.0/go.mod h1:wQHgxUOU3JGuj3oD/QFfxUdlzW6xPHfqyHre6VMY4DQ=
+github.com/aanelson/iCalendar v0.0.0-20261012201849-2737d214c3bc h1:mpHvEgWQLJ4NiEFHLlNODC89lb48I/Q5Ejy9Wvy7+PQ=
+github.com/aanelson/iCalendar v0.0.0-20261012201849-2737d214c3bc/go.mod h1:Pyt+ynEhF20oOw8tc1AaNzZMLL006ca0WYvGPiNCJdw=
 github.com/andybalholm/cascadia v1.3.3 h1:AG2YHrzJIm4BZ19iwJ/DAua6Btl3IwJX+VI4kktS1LM=
 github.com/andybalholm/cascadia v1.3.3/go.mod h1:xNd9bqTn98Ln4DwST8/nG+H0yuB8Hmgu1YHNnWw0GeA=
 github.com/anthonynsimon/bild v0.14.0 h1:IFRkmKdNdqmexXHfEU7rPlAmdUZ8BDZEGtGHDnGWync=

@@ -22,6 +22,8 @@ const legacyHomePath = "/meol/homepage/student/index.jsp"
 const homePath = "/meol/welcomepage/student/index.jsp"
 const reminderPath = "/meol/welcomepage/student/interaction_reminder_v8.jsp"
 
+const BrowserSessionURL = base + reminderPath
+
 var errSession = errors.New("课程平台会话已过期")
 var errCoursePage = errors.New("课程平台返回错误页面")
 var loggedOutText = "用户身份错误，请重新登录"
@@ -259,7 +261,7 @@ func checkRedirect(req *http.Request, history []*http.Request) error {
 }
 
 func probe(client *http.Client) error {
-	response, err := client.Get(base + reminderPath)
+	response, err := client.Get(BrowserSessionURL)
 	if err != nil {
 		return err
 	}

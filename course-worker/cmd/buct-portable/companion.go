@@ -29,6 +29,8 @@ type companion struct {
 	dashboardMinute                     int64
 	account                             portable.Account
 	cookies                             []course.Cookie
+	browserUserAgent                    string
+	browserReturn                       func()
 	busy                                bool
 	taskKind, urgency                   string
 	includeDone                         bool
@@ -99,7 +101,15 @@ func (c *companion) setStatus(value string) {
 }
 
 func (c *companion) start() {
-	c.app.Lifecycle().SetOnEnteredForeground(func() { fyne.Do(c.tick) })
+	c.app.Lifecycle().SetOnEnteredForeground(func() {
+		fyne.Do(func() {
+			if returned := c.browserReturn; returned != nil {
+				c.browserReturn = nil
+				returned()
+			}
+			c.tick()
+		})
+	})
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
@@ -125,7 +135,7 @@ func (c *companion) tick() {
 		c.renderDashboard()
 	}
 	c.checkNotices()
-	if c.account.StudentID == "" || c.busy {
+	if !c.hasSchoolSession() || c.busy || c.browserReturn != nil {
 		return
 	}
 	if !now.Before(c.nextSync) {
@@ -192,8 +202,10 @@ func (c *companion) run(request course.Request, account portable.Account, messag
 	}
 	request.StudentID = account.StudentID
 	request.Password = account.Password
-	if request.Mode != "login" {
+	fromBrowser := request.Cookies != nil
+	if !fromBrowser && request.Mode != "login" {
 		request.Cookies = append([]course.Cookie(nil), c.cookies...)
+		request.UserAgent = c.browserUserAgent
 	}
 	go func() {
 		result := course.Run(request)
@@ -209,11 +221,22 @@ func (c *companion) run(request course.Request, account portable.Account, messag
 			default:
 			}
 			c.busy = false
+			if fromBrowser && safeError(result) != "" {
+				done(result)
+				return
+			}
 			if result.NewSession {
 				c.cookies = nil
+				c.browserUserAgent = ""
+			}
+			if fromBrowser {
+				c.cookies = request.Cookies
+				c.browserUserAgent = request.UserAgent
 			}
 			if result.NeedsLogin {
 				c.cookies = nil
+				c.browserUserAgent = ""
+				c.updateAccount()
 				c.nextSessionCheck = time.Now().Add(25 * time.Minute)
 			} else {
 				c.cookies = mergeCookies(c.cookies, result.Cookies)
@@ -261,9 +284,7 @@ func (c *companion) openSchool(raw string) {
 		c.setStatus("学校链接无效。")
 		return
 	}
-	if err := c.app.OpenURL(parsed); err != nil {
-		c.setStatus("无法打开系统浏览器。")
-	}
+	c.openSchoolPage(parsed)
 }
 
 func (c *companion) showForm(title string, items []*widget.FormItem, onSave func()) {

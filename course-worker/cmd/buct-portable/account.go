@@ -24,10 +24,16 @@ func (c *companion) buildAccount() fyne.CanvasObject {
 		c.checkNotices()
 	})
 	notices.Checked = c.store.Setting("notifications", 1) == 1
-	return scroll(widget.NewCard("学校账号", "", container.NewVBox(c.accountStatus,
-		widget.NewButton("连接学校账号", func() { c.login(nil) }),
+	accountButtons := []fyne.CanvasObject{c.accountStatus}
+	connectLabel := "连接学校账号"
+	if hasSchoolBrowser {
+		accountButtons = append(accountButtons, widget.NewButton("在内置浏览器登录", func() { c.loginInBrowser(c.syncTasks) }))
+		connectLabel = "使用学号和密码自动登录"
+	}
+	accountButtons = append(accountButtons, widget.NewButton(connectLabel, func() { c.login(nil) }),
 		widget.NewButton("解锁已保存凭证", func() { c.unlock(nil) }),
-		widget.NewButton("退出学校账号", c.signOut))),
+		widget.NewButton("退出学校账号", c.signOut))
+	return scroll(widget.NewCard("学校账号", "", container.NewVBox(accountButtons...)),
 		widget.NewCard("提醒与数据", "", container.NewVBox(notices,
 			widget.NewButton("发送测试通知", func() {
 				if !notificationsEnabled() {
@@ -38,12 +44,15 @@ func (c *companion) buildAccount() fyne.CanvasObject {
 				}
 				c.app.SendNotification(fyne.NewNotification(appName, "这是一条测试通知。"))
 			}),
-			widget.NewButton("隐藏与回收站", c.openTrash))),
-		wrap("学校页面在系统浏览器中打开。课程同步使用应用内的账号连接。"))
+			widget.NewButton("隐藏与回收站", c.openTrash))))
+}
+
+func (c *companion) hasSchoolSession() bool {
+	return c.account.StudentID != "" || len(c.cookies) > 0
 }
 
 func (c *companion) updateAccount() {
-	if c.account.StudentID != "" {
+	if c.hasSchoolSession() {
 		c.accountStatus.SetText("学校账号已连接。")
 	} else if data, err := c.store.Vault(); err == nil && len(data) > 0 {
 		c.accountStatus.SetText("已有加密凭证，解锁后可同步。")
@@ -53,7 +62,7 @@ func (c *companion) updateAccount() {
 }
 
 func (c *companion) withAccount(then func()) {
-	if c.account.StudentID != "" {
+	if c.hasSchoolSession() {
 		then()
 		return
 	}
@@ -61,7 +70,11 @@ func (c *companion) withAccount(then func()) {
 		c.unlock(then)
 		return
 	}
-	c.login(then)
+	if hasSchoolBrowser {
+		c.loginInBrowser(then)
+	} else {
+		c.login(then)
+	}
 }
 
 func (c *companion) login(then func()) {
@@ -159,6 +172,8 @@ func (c *companion) signOut() {
 		}
 		c.account = portable.Account{}
 		c.cookies = nil
+		c.browserUserAgent = ""
+		clearSchoolBrowserSession()
 		c.updateAccount()
 		c.renderTasks()
 		c.renderCourses()

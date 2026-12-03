@@ -39,29 +39,18 @@ func (c *companion) importSchedule() {
 			showError(c.win, "无法读取当前课表。")
 			return
 		}
-		replace := !strings.EqualFold(filepath.Ext(file.URI().Name()), ".csv")
-		if replace {
-			var imported courseflow.State
-			if json.Unmarshal(data, &imported) != nil {
-				showError(c.win, "课表 JSON 格式无效。")
-				return
-			}
-			imported.Revision = state.Revision
-			state = imported
-		} else {
-			state, err = applyCSV(string(data), state)
-			if err != nil {
-				showError(c.win, err.Error())
-				return
-			}
-		}
-		if err := state.Validate(); err != nil {
+		extension := strings.ToLower(filepath.Ext(file.URI().Name()))
+		state, skipped, err := readScheduleImport(extension, data, state)
+		if err != nil {
 			showError(c.win, err.Error())
 			return
 		}
-		message := fmt.Sprintf("导入后共 %d 门课程、%d 项考试。", len(state.Courses), len(state.Exams))
-		if replace {
+		message := fmt.Sprintf("导入后共 %d 条课程、%d 项考试。", len(state.Courses), len(state.Exams))
+		if extension == ".json" {
 			message += " JSON 将替换当前课表。"
+		}
+		if skipped > 0 {
+			message += fmt.Sprintf(" 已跳过 %d 条无法排入当前学期的日历记录。", skipped)
 		}
 		dialog.ShowConfirm("确认导入", message, func(ok bool) {
 			if ok {
@@ -69,8 +58,34 @@ func (c *companion) importSchedule() {
 			}
 		}, c.win)
 	}, c.win)
-	d.SetFilter(storage.NewExtensionFileFilter([]string{".json", ".csv"}))
+	d.SetFilter(storage.NewExtensionFileFilter([]string{".json", ".csv", ".ics"}))
 	d.Show()
+}
+
+func readScheduleImport(extension string, data []byte, state courseflow.State) (courseflow.State, int, error) {
+	var imported courseflow.State
+	var skipped int
+	var err error
+	switch extension {
+	case ".json":
+		if json.Unmarshal(data, &imported) != nil {
+			return state, 0, fmt.Errorf("课表 JSON 格式无效。")
+		}
+		imported.Revision = state.Revision
+	case ".csv":
+		imported, err = applyCSV(string(data), state)
+	case ".ics":
+		imported, skipped, err = applyICS(data, state)
+	default:
+		return state, 0, fmt.Errorf("请选择 JSON、CSV 或 ICS 课表文件。")
+	}
+	if err != nil {
+		return state, 0, err
+	}
+	if err := imported.Validate(); err != nil {
+		return state, 0, err
+	}
+	return imported, skipped, nil
 }
 
 func (c *companion) exportMenu() {

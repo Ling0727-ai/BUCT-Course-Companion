@@ -3,6 +3,9 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application android:label="北化课伴" android:allowBackup="false">
+    <activity android:name="io.github.ling0727ai.buctcoursecompanion.SchoolBrowserActivity"
+        android:exported="false" android:windowSoftInputMode="adjustResize" />
+    <!-- Fyne resolves the native library from the last activity in the manifest. -->
     <activity android:name="org.golang.app.GoNativeActivity" android:exported="true"
         android:configChanges="orientation|keyboardHidden|uiMode" android:theme="@android:style/Theme.Black.NoTitleBar">
       <meta-data android:name="android.app.lib_name" android:value="buct_companion" />

@@ -156,7 +156,7 @@ func (c *companion) taskDetail(item portable.Task) {
 		button("编辑待办", func() { c.editTodo(&item) })
 	} else {
 		if item.URL != "" {
-			button("在浏览器打开", func() { c.openSchool(item.URL) })
+			button("打开学校页面", func() { c.openSchool(item.URL) })
 		}
 		if r := item.Resource; r != nil && r.CourseID != "" && r.ItemID != "" {
 			button("学校详情与附件", func() { c.lookupDetail(item.Kind, r.CourseID, r.ItemID, item.Title) })

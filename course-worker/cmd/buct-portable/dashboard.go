@@ -18,10 +18,16 @@ func (c *companion) dashboardVisible() bool {
 }
 
 func (c *companion) buildDashboard(openTasks func()) fyne.CanvasObject {
+	academic, mail := "https://jwglxt.buct.edu.cn/", "https://mail.buct.edu.cn/"
+	if hasSchoolBrowser {
+		const identity = "https://sidportal.buct.edu.cn/login?service="
+		academic = identity + url.QueryEscape("https://jwglxt.buct.edu.cn/sso/jziotlogin")
+		mail = identity + url.QueryEscape("https://mailuser.buct.edu.cn/buct/api/login")
+	}
 	links := []struct{ label, address string }{
 		{"i北化", "https://i.buct.edu.cn/"},
-		{"本科教务", "https://jwglxt.buct.edu.cn/"},
-		{"校园邮箱", "https://mail.buct.edu.cn/"},
+		{"本科教务", academic},
+		{"校园邮箱", mail},
 		{"图书馆", "https://library.buct.edu.cn/"},
 		{"校园卡服务", "https://cit.buct.edu.cn/ykt_7863/list.htm"},
 		{"校园 VPN", "https://w.buct.edu.cn/"},
@@ -29,11 +35,7 @@ func (c *companion) buildDashboard(openTasks func()) fyne.CanvasObject {
 	buttons := make([]fyne.CanvasObject, 0, len(links))
 	for _, link := range links {
 		address, _ := url.Parse(link.address)
-		buttons = append(buttons, widget.NewButton(link.label+" ↗", func() {
-			if err := c.app.OpenURL(address); err != nil {
-				c.setStatus("无法打开系统浏览器。")
-			}
-		}))
+		buttons = append(buttons, widget.NewButton(link.label+" ↗", func() { c.openSchoolPage(address) }))
 	}
 	actions := container.NewGridWithColumns(2,
 		widget.NewButton("打开日课表", func() { c.showScheduleDay(time.Time{}) }),

@@ -53,8 +53,22 @@ fyne release --target android/arm64 --app-id "$app_id" --name BUCTCourseCompanio
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is required}}
 tools="$sdk/build-tools/36.0.0"
+android_jar="$sdk/platforms/android-36/android.jar"
+
+# Fyne supplies the first DEX with its activity and native bridge. Add the
+# browser as a second DEX in the same module before generating the signed APK.
+mkdir -p "$stage/browser-classes" "$stage/browser-dex"
+javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$stage/browser-classes" \
+    "$root/packaging/portable/android/SchoolBrowserActivity.java"
+jar cf "$stage/browser.jar" -C "$stage/browser-classes" .
+"$tools/d8" --min-api 21 --lib "$android_jar" --output "$stage/browser-dex" "$stage/browser.jar"
+unzip -q "$binary" 'base/*' -d "$stage"
+cp "$stage/browser-dex/classes.dex" "$stage/base/dex/classes2.dex"
+(cd "$stage/base" && zip -q -r "$stage/base.zip" .)
+bundletool build-bundle --modules="$stage/base.zip" --output="$stage/application.aab"
+
 installer="$output/BUCT-Course-Companion-$version-$label.apk"
-bundletool build-apks --mode=universal --bundle="$binary" --output="$stage/application.apks" \
+bundletool build-apks --mode=universal --bundle="$stage/application.aab" --output="$stage/application.apks" \
     --ks="$keystore" --ks-key-alias="$BUCT_ANDROID_KEY_ALIAS" \
     --ks-pass="file:$stage/store-password" --key-pass="file:$stage/key-password"
 unzip -p "$stage/application.apks" universal.apk > "$installer"
@@ -66,6 +80,8 @@ grep -F "package: name='$app_id' versionCode='$build' versionName='$version'" <<
 grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" <<< "$badging"
 printf '%s\n' "$badging" | grep -F "targetSdkVersion:'36'" >/dev/null
 "$tools/aapt" dump permissions "$installer" | grep -F 'android.permission.POST_NOTIFICATIONS' >/dev/null
+unzip -p "$installer" classes2.dex > "$stage/browser.dex"
+"$tools/dexdump" "$stage/browser.dex" | grep -F 'Lio/github/ling0727ai/buctcoursecompanion/SchoolBrowserActivity;' >/dev/null
 
 # APK entry offsets and ELF LOAD segments both need to support 16 KB pages.
 llvm_readelf=$(find "${ANDROID_NDK_HOME:?Android NDK is required}/toolchains/llvm/prebuilt" \

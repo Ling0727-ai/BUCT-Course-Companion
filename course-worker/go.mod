@@ -6,6 +6,7 @@ require (
 	fyne.io/fyne/v2 v2.8.2
 	github.com/Ling0727-ai/go-buct-course v1.1.0
 	github.com/PuerkitoBio/goquery v1.11.0
+	github.com/aanelson/iCalendar v0.0.0-20261012201849-2737d214c3bc
 	github.com/mattn/go-sqlite3 v1.14.53
 	golang.org/x/crypto v0.44.0
 	golang.org/x/net v0.47.0
